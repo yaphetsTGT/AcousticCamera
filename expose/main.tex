@@ -41,12 +41,12 @@
 \pagestyle{fancy}
 \fancyhf{}
 \fancyhead[L]{Exposé -- Bachelor Thesis}
-\fancyhead[R]{\ph{Your Name}}
+\fancyhead[R]{Yerassyl Tynyshbek}
 \fancyfoot[C]{-- \thepage\ --}
 \renewcommand{\headrulewidth}{0.4pt}
 \setlength{\headheight}{14pt}
 \fancypagestyle{plain}{\fancyhf{}\fancyhead[L]{Exposé -- Bachelor Thesis}%
-  \fancyhead[R]{\ph{Your Name}}\fancyfoot[C]{-- \thepage\ --}}
+  \fancyhead[R]{Yerassyl Tynyshbek}\fancyfoot[C]{-- \thepage\ --}}
 
 % =============================================================================
 \begin{document}
@@ -54,18 +54,17 @@
 % -------------------------------------------------------------- title block ---
 \begin{center}
   {\large\bfseries Technische Hochschule Würzburg-Schweinfurt (THWS)}\\[0.2em]
-  Faculty of \ph{Electrical Engineering} -- Degree Programme International Mechatronics (IMC)\\[1.2em]
+  Faculty of Electrical Engineering -- Degree Programme International Mechatronics (IMC)\\[1.2em]
   {\Large\bfseries Exposé for the Bachelor Thesis}\\[1.0em]
   {\LARGE\bfseries Implementation of a Lightweight Python Interface\\[0.3em]
    for a Microphone Array}\\[1.2em]
   \begin{tabular}{@{}ll@{}}
     \toprule
-    Author               & \ph{First name Last name} \\
-    Matriculation number & \ph{0000000} \\
-    Company / Institute  & \ph{Company or laboratory name, city} \\
-    Academic supervisor  & \ph{Prof.\ Dr.-Ing.\ N.\,N.} \\
-    Company supervisor   & \ph{N.\,N.\ (if applicable)} \\
-    Planned period       & \ph{01.12.2026 -- 31.03.2027} \\
+    Author               & Yerassyl Tynyshbek \\
+    Matriculation number & 4020022 \\
+    Institute            & THWS, Schweinfurt \\
+    Academic supervisor  & Prof.\ Dr.\ Martin Spiertz \\
+    Planned period       & 10.11.2026 -- 31.03.2027 \\
     Date                 & \today \\
     \bottomrule
   \end{tabular}
@@ -74,30 +73,30 @@
 % =============================================================================
 \section{Introduction}
 % =============================================================================
-Microphone arrays -- arrangements of several spatially distributed microphones
-that are sampled synchronously -- make it possible to exploit not only the
-temporal but also the \emph{spatial} information of a sound field. Typical
+Microphone arrays are collections of several spatially distributed microphones
+that are sampled synchronously, which makes it possible to exploit not only the temporal but also the \emph{spatial}
+information of a sound field. Typical
 applications are sound source localisation, beamforming, acoustic cameras for
 noise-source identification and acoustic condition monitoring of
-machines~\cite{benesty2008,brandstein2001}. Low-cost MEMS arrays with a USB
-audio interface, such as the 16-channel miniDSP UMA-16~\cite{minidsp_uma16},
+machines~\cite{benesty2008,brandstein2001}. Low-cost MEMS arrays with USB
+audio interfaces, such as the 16-channel miniDSP UMA-16~\cite{minidsp_uma16},
 have made such systems affordable for teaching, prototyping and mechatronic
 applications.
 
-Python has become the de-facto language for scientific prototyping, mainly due
+Python has become the effective
+language for scientific prototyping, mainly due
 to the \code{NumPy}/\code{SciPy} ecosystem~\cite{harris2020}. In the
-\ph{laboratory}, an acoustic camera has been built from a UMA-16 array and a USB
-webcam: the position of a sound source is estimated and shown as a colour-coded
+laboratory, an acoustic camera has been built from a UMA-16 array and a webcam
+connected via USB: the position of a sound source is estimated and shown as a colour-coded
 heatmap on top of the live video. Two existing implementations, based on the
 array-processing framework Acoular~\cite{sarradj2017}, show that the idea works,
 but they are either slow or rely on a large framework whose internals are hard
-to follow. In addition, the lab team has written a set of small,
+to follow. In addition, the lab team has written a set of
 self-contained Python modules for audio recording, automatic gain control,
-array geometry and steered-response-power (SRP) localisation. What is missing is
+array geometry and sound source localisation. What is missing is
 a \emph{lightweight} main program that connects these modules to the hardware
-and runs the whole chain -- from \enquote{array plugged in} to \enquote{live
-heatmap on the video} -- fast enough for interactive use, while staying simple
-enough that students and lab members can read, understand and extend it.
+and runs the whole chain fast enough for interactive use, while staying simple
+enough that lab members can read, understand and extend it.
 
 % =============================================================================
 \section{Problem Definition}
@@ -106,28 +105,36 @@ The starting point of the thesis consists of two groups of software:
 
 \begin{itemize}
   \item \textbf{Existing approaches} (reference implementations):
-        \code{batched\_acoustic\_camera.py} records a batch of 10 blocks per
-        video frame and computes a frequency-domain beamforming map with
-        Acoular. It is robust but reaches only about \SI{5}{fps} with a latency
-        of about \SI{213}{\milli\second}, because the audio pipeline is
-        re-created for every frame. \code{live\_acoustic\_camera.py} uses a
-        continuous Acoular stream with time-domain beamforming and reaches
-        about \SI{20}{fps}, but depends completely on Acoular's processing
-        objects and is therefore heavy and difficult to adapt.
-  \item \textbf{Modules provided by the lab team:} \code{AsioRecord.py}
-        (device discovery and block-wise recording),
-        \code{WaveInterface.py} (WAV export),
-        \code{AutomaticGainControl.py}
-        (channel-wise normalisation), \code{Geometry.py} (microphone positions,
-        scan grid and pre-computed delays), \code{SRP.py} (generalised
-        cross-correlation and steered response power) and \code{Constants.py}.
+    \begin{itemize}
+      \item \code{batched\_acoustic\_camera.py} records a batch of 10 blocks
+            per video frame and computes a frequency-domain beamforming map
+            with Acoular. It is robust but reaches only about \SI{5}{fps},
+            because the audio pipeline is re-created for every frame and each
+            frame is computed from $10 \times 1024$ samples, i.e.\ about
+            \SI{213}{\milli\second} of audio.
+      \item \code{live\_acoustic\_camera.py} uses a continuous Acoular stream
+            with time-domain beamforming and reaches about \SI{20}{fps}, but
+            depends completely on Acoular's processing objects and is
+            therefore heavy and difficult to adapt.
+    \end{itemize}
+  \item \textbf{Modules provided by the lab team:}
+    \begin{itemize}
+      \item \code{AsioRecord.py} -- device discovery and block-wise recording
+      \item \code{WaveInterface.py} -- export of recordings to WAV files
+      \item \code{AutomaticGainControl.py} -- automatic gain control (AGC)
+      \item \code{Geometry.py} -- microphone positions, scan grid and delays
+      \item \code{SRP.py} -- acoustic map (steered response power)
+      \item \code{Constants.py} -- shared constants, e.g.\ the sampling rate
+    \end{itemize}
 \end{itemize}
 
 The task of the thesis is to implement \code{main.py}, which combines the lab
 modules into a working acoustic camera. A first draft shows the core problem:
 it re-creates the audio source for every video frame and waits until five new
 blocks of audio have been recorded before the heatmap can be computed. The
-result is far below an interactive frame rate. In addition, the program has to
+result reaches only about \SI{2}{fps}; each frame has to wait for
+$5 \times 1024$ samples, i.e.\ about \SI{107}{\milli\second} of audio, which is
+not sufficient. In addition, the program has to
 stay simple and understandable, so that it can serve as a clear entry point
 for further work in the lab.
 
@@ -136,7 +143,7 @@ The thesis addresses the following research questions:
 \begin{description}[leftmargin=3.2em,labelwidth=2.8em,font=\bfseries]
   \item[RQ1:] How can the lab modules be combined into a lightweight
         \code{main.py} with few dependencies and a simple, understandable
-        structure?
+        structure according to the principles of clean code~\cite{martin2008}?
   \item[RQ2:] Which parts of the processing chain limit the frame rate, and
         which measures -- in particular continuous audio capturing -- raise
         it to at least \SI{5}{fps} and ideally \SIrange{20}{30}{fps}?
@@ -145,7 +152,7 @@ The thesis addresses the following research questions:
         complexity?
 \end{description}
 
-\textbf{In scope:}
+The thesis should cover the following topics:
 \begin{itemize}
   \item Implementation of \code{main.py}: device and camera discovery,
         continuous multichannel streaming, integration of AGC, geometry and
@@ -156,22 +163,20 @@ The thesis addresses the following research questions:
         and user documentation.
 \end{itemize}
 
-\textbf{Out of scope:}
+The thesis should not cover the following topics:
 \begin{itemize}
   \item Development of hardware, firmware or new device drivers.
-  \item Development of new localisation or beamforming algorithms; the lab
-        modules (e.g.\ \code{SRP.py}) are used as provided.
-  \item Graphical user interfaces beyond a simple OpenCV window, and
-        metrological camera calibration.
+  \item Development of new localisation algorithms; the lab modules are
+        used as provided.
 \end{itemize}
 
 % =============================================================================
 \section{Objective Definition}
 % =============================================================================
-The thesis pursues two goals: \textbf{(G1)} a significantly higher frame rate
-of the acoustic camera in \code{main.py}, and \textbf{(G2)} simple, clear and
+The thesis pursues two goals which are described in Table~\ref{tab:objectives}. \textbf{G1} is a significantly higher frame rate
+of the acoustic camera in \code{main.py}, and \textbf{G2} simple, clear and
 understandable code. For G1, two levels are defined: the \emph{expected}
-result is the minimum the thesis must deliver, the \emph{successful} result is
+result is the minimum the thesis should deliver, the \emph{successful} result is
 the target. The achievable frame rate follows from the time needed to collect
 audio and to process it. If $K$ blocks of $N$ samples are recorded per frame at
 sampling frequency $f_s$ and the processing takes $T_P$, then
@@ -197,8 +202,8 @@ will be agreed with the supervisor (Table~\ref{tab:objectives}).
     \textbf{No.} & \textbf{Goal / criterion} & \textbf{Expected} & \textbf{Successful} \\
     \midrule
     G1 & Frame rate of the live heatmap overlay in \code{main.py} & $\geq \SI{5}{fps}$ & \SIrange{20}{30}{fps} \\
-    G2 & Simple, clear and understandable code & \ph{tbd} & \ph{tbd} \\
-       & \ph{Further criteria (e.g.\ latency, stability, code metrics)} & \ph{tbd} & \ph{tbd} \\
+    G2 & Simple, clear and understandable code & - & - \\
+       & Further criteria (e.g.\ latency, stability, code metrics) & tbd & tbd \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -206,36 +211,61 @@ will be agreed with the supervisor (Table~\ref{tab:objectives}).
 % =============================================================================
 \section{State of the Art}
 % =============================================================================
-\textbf{Signal processing.} The theory of array signal processing is well
-established~\cite{benesty2008,brandstein2001}. The classical method is
-delay-and-sum beamforming~\cite{vanveen1988}: the signals $x_m$ of the $M$
-microphones at positions $\mathbf{r}_m$ are shifted by the propagation time
-from a focus point $\mathbf{x}_g$ and summed,
-\begin{equation}
-  b(\mathbf{x}_g,t) = \frac{1}{M}\sum_{m=1}^{M} x_m\!\left(t + \tau_m(\mathbf{x}_g)\right),
-  \qquad
-  \tau_m(\mathbf{x}_g) = \frac{\lVert \mathbf{x}_g - \mathbf{r}_m \rVert}{c},
-  \label{eq:das}
-\end{equation}
-where $c \approx \SI{343}{\metre\per\second}$ is the speed of sound. A related
-method is the steered response power (SRP)~\cite{dibiase2001}, which is
-regarded as robust in reverberant rooms and builds on the generalised
-cross-correlation between microphone pairs~\cite{knapp1976}. The lab module
-\code{SRP.py}, which is used as provided in this thesis, is based on this
-method. For the UMA-16 ($4\times4$ grid, \SI{42}{\milli\metre} spacing) spatial
-aliasing starts at about $c/(2d) \approx \SI{4.1}{\kilo\hertz}$, which is why
-the lab modules band-limit the signals to
-\SIrange{0.1}{8}{\kilo\hertz}\ph{ (to be reviewed)}.
+\textbf{Current processing loop.} The first draft of \code{main.py} repeats the
+following steps in a \code{while} loop for every displayed frame:
+\begin{enumerate}
+  \item \textbf{Video capturing:} read one frame from the camera (OpenCV).
+  \item \textbf{Audio capturing:} create the audio source and record
+        $K = 5$ blocks of $N = 1024$ samples.
+  \item \textbf{Audio signal processing:} automatic gain control and
+        acoustic map (\code{SRP.py}) for each block.
+  \item \textbf{Overlay:} convert the map into a heatmap, blend it with the
+        video frame and display it.
+\end{enumerate}
+Table~\ref{tab:looptime} shows the time currently needed for each step,
+measured with \code{time.perf\_counter()} and averaged over \ph{100} frames.
+
+\begin{table}[H]
+  \centering
+  \caption{Time per step of the main loop in the first draft of \code{main.py} (lab PC).}
+  \label{tab:looptime}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    \textbf{Step} & \textbf{Time per frame} & \textbf{Share} \\
+    \midrule
+    Video capturing          & \ph{xx}\,ms & \ph{xx}\,\% \\
+    Audio capturing          & \ph{xx}\,ms & \ph{xx}\,\% \\
+    Audio signal processing  & \ph{xx}\,ms & \ph{xx}\,\% \\
+    Overlay and display      & \ph{xx}\,ms & \ph{xx}\,\% \\
+    \midrule
+    Total ($\approx$\,\ph{x}\,fps) & \ph{xx}\,ms & 100\,\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{Profiling.} To find out where a program spends its time, a
+\emph{profiler} is used. It records how often each function is called and how
+much time is spent in it. Python includes the profiler
+\code{cProfile}~\cite{pyprofile}, which can be started without changing the
+code. Figure~\ref{fig:profile} shows an excerpt of its output for the first
+draft of \code{main.py}.
+
+\begin{figure}[H]
+{\footnotesize
+\begin{verbatim}
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+   ... paste the first 10-15 lines of your own output here ...
+\end{verbatim}}
+  \caption{Excerpt of the \code{cProfile} output for the first draft of
+  \code{main.py}, sorted by cumulative time.}
+  \label{fig:profile}
+\end{figure}
 
 \textbf{Existing approaches.} Table~\ref{tab:software} summarises the two
 existing acoustic-camera scripts, both based on Acoular~\cite{sarradj2017}.
 They show the trade-off between a robust but slow batch approach and a fast
 streaming approach that hides most of its processing inside a large framework.
-\code{main.py} is meant to combine the advantages of both: continuous audio
-capture with \code{python-sounddevice}~\cite{sounddevice}, a binding to
-PortAudio~\cite{portaudio}, together with the lab's own small and transparent
-modules. \ph{Check Google Scholar and IEEE Xplore for further
-low-cost acoustic-camera implementations.}
+
 
 \begin{table}[H]
   \centering
@@ -244,7 +274,7 @@ low-cost acoustic-camera implementations.}
   \small
   \begin{tabularx}{\textwidth}{@{}>{\raggedright}p{3.6cm}>{\raggedright}X>{\raggedright}p{2.6cm}>{\raggedright\arraybackslash}X@{}}
     \toprule
-    \textbf{Approach} & \textbf{Processing} & \textbf{Frame rate / latency} & \textbf{Limitation} \\
+    \textbf{Approach} & \textbf{Processing} & \textbf{Frame rate / audio per frame} & \textbf{Limitation} \\
     \midrule
     \code{batched\_acoustic\_\allowbreak camera.py} & Batch of 10 blocks per frame, frequency-domain beamforming (Acoular) & \SI{\approx 5}{fps}, \SI{\approx 213}{\milli\second} & Audio pipeline re-created for every frame \\
     \code{live\_acoustic\_\allowbreak camera.py} & Continuous stream, time-domain beamforming on pre-filtered signals (Acoular) & \SI{\approx 20}{fps}, \SI{\approx 43}{\milli\second} & Fully based on Acoular objects, heavy and hard to adapt \\
@@ -255,12 +285,14 @@ low-cost acoustic-camera implementations.}
 % =============================================================================
 \section{Proposed Solution Approach}
 % =============================================================================
-\code{main.py} will be a single, readable script that connects the hardware to
-the lab modules (Figure~\ref{fig:architecture}). A \code{sounddevice} input
-stream runs continuously in the background; its callback only copies each
-block of shape (samples $\times$ 16 channels) into a queue. The main loop takes
-the newest block, applies the automatic gain control, computes the acoustic
-map with the lab module \code{SRP.py}, converts it into a heatmap and blends it with the
+As Figure~\ref{fig:architecture} shows, \code{main.py} will be a single,
+readable script that connects the hardware to the lab modules. Similar to the
+existing \code{live\_acoustic\_camera.py} approach, a \code{sounddevice} input
+stream runs continuously in the background, but it is opened directly instead
+of through Acoular. Its callback only copies each block of shape
+(samples $\times$ 16 channels) into a queue. The main loop takes the newest
+block, applies the automatic gain control, computes the acoustic map with the
+lab module \code{SRP.py}, converts it into a heatmap and blends it with the
 current camera frame. Recording to a WAV file is optional. Apart from the
 libraries already required by the lab modules, no further dependencies are
 introduced.
@@ -365,9 +397,12 @@ Appendix: source code, measurement data, installation guide.
 % =============================================================================
 \section{Project Schedule}
 % =============================================================================
-Table~\ref{tab:schedule} shows the planned schedule. The last weeks are
-reserved as buffer before the submission deadline set by the examination
-board.
+Table~\ref{tab:schedule} shows the planned schedule. The work is divided into two main parts. All
+practical lab work such as analysis, implementation, optimisation and measurements 
+is planned to be completed by 15 January 2027, so that all results required for
+the successful outcome are available at that point. The remaining time until
+15 February 2027 is reserved for writing the thesis, documenting the code and
+final corrections.
 
 \begin{table}[H]
   \centering
@@ -375,17 +410,33 @@ board.
   \label{tab:schedule}
   \begin{tabularx}{\textwidth}{@{}>{\raggedright}X>{\raggedright}p{3.6cm}>{\raggedright\arraybackslash}X@{}}
     \toprule
-    \textbf{Phase} & \textbf{Period} & \textbf{Milestone} \\
+        \textbf{Phase} & \textbf{Period} & \textbf{Milestone} \\
     \midrule[\heavyrulewidth]
-    \rule{0pt}{1.6em} & & \\ \midrule
-    \rule{0pt}{1.6em} & & \\ \midrule
-    \rule{0pt}{1.6em} & & \\ \midrule
-    \rule{0pt}{1.6em} & & \\ \midrule
-    \rule{0pt}{1.6em} & & \\ \midrule
-    \rule{0pt}{1.6em} & & \\
+    \rule{0pt}{1.6em}Exposé, registration, literature search & 10--24 Nov 2026 & Exposé approved, thesis registered \\ \midrule
+    \rule{0pt}{1.6em}Analysis of the existing approaches and lab modules & 25 Nov -- 6 Dec 2026 & Baseline frame rates measured \\ \midrule
+    \rule{0pt}{1.6em}Continuous audio capturing in \code{main.py} & 7 -- 20 Dec 2026 & Expected result ($\geq$\,5\,fps) \\ \midrule
+    \rule{0pt}{1.6em}Further frame-rate improvements & 21 Dec 2026 -- 8 Jan 2027 & Successful result (20--30\,fps) \\ \midrule
+    \rule{0pt}{1.6em}Tests, benchmarks and comparison & 9 -- 15 Jan 2027 & \textbf{Lab work completed} \\ \midrule
+    \rule{0pt}{1.6em}Writing the thesis and code documentation & 16 Jan -- 8 Feb 2027 & Complete draft of the thesis \\ \midrule
+    \rule{0pt}{1.6em}Corrections and submission & 9 -- 15 Feb 2027 & \textbf{Thesis submitted} \\
     \bottomrule
   \end{tabularx}
 \end{table}
+
+% =============================================================================
+\section{Summary}
+% =============================================================================
+The aim of this thesis is a lightweight Python interface, \code{main.py}, that
+connects the UMA-16 microphone array and a USB camera to the modules provided
+by the lab team and displays the acoustic map as a live heatmap on the video.
+The first draft reaches only about \SI{2}{fps}, partly because it waits for new
+audio blocks in every frame. Two goals are pursued: a higher frame rate (G1),
+with at least \SI{5}{fps} as the expected and \SIrange{20}{30}{fps} as the
+successful result, and simple, clear and understandable code (G2). The first
+step is continuous audio capturing in the background; further improvements are
+based on profiling the processing loop. All lab work is planned to be completed
+by 15 January 2027, and the thesis is planned to be submitted by
+15 February 2027.
 
 \printbibliography
 

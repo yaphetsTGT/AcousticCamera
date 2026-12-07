@@ -261,19 +261,45 @@ stream. Video capturing and the overlay are negligible.
 \emph{profiler} is used. It records how often each function is called and how
 much time is spent in it. Python includes the profiler
 \code{cProfile}~\cite{pyprofile}, which can be started without changing the
-code. Figure~\ref{fig:profile} shows an excerpt of its output for the first
-draft of \code{main.py}.
+code. Figure~\ref{fig:profile} shows an excerpt of its output for a run of the
+first draft of \code{main.py} over 36 frames, sorted by cumulative time.
+\code{ncalls} is the number of calls, \code{tottime} the time spent in the
+function itself and \code{cumtime} the time including all functions called
+from it.
 
 \begin{figure}[H]
 {\footnotesize
 \begin{verbatim}
    ncalls  tottime  percall  cumtime  percall filename:lineno(function)
-   ... paste the first 10-15 lines of your own output here ...
+        1    0.000    0.000   71.268   71.268 main.py:1(<module>)
+        1    0.342    0.342   67.930   67.930 main.py:91(main)
+      180    0.123    0.001   62.065    0.345 SRP.py:73(EvalSteeringResponsePower)
+   302580   39.902    0.000   61.100    0.000 SRP.py:60(EvalResponseForPoint)
+ 36309600    9.866    0.000   10.651    0.000 Geometry.py:26(GetDelay)
+ 36309600    3.636    0.000    3.636    0.000 SRP.py:48(GetPhi)
+ 36309600    3.486    0.000    3.486    0.000 SRP.py:42(GetM1)
+ 36309600    3.424    0.000    3.424    0.000 SRP.py:45(GetM2)
+      ...  (import of modules at start-up: 3.3 s)
 \end{verbatim}}
   \caption{Excerpt of the \code{cProfile} output for the first draft of
-  \code{main.py}, sorted by cumulative time.}
+  \code{main.py} (36 frames, sorted by cumulative time, times in seconds).}
   \label{fig:profile}
 \end{figure}
+
+The profiler output confirms the result of Table~\ref{tab:looptime} and shows
+where the processing time comes from. \code{EvalSteeringResponsePower} is called
+180 times ($36$ frames $\times$ $5$ blocks) and accounts for
+\SI{62.1}{\second} of the \SI{67.9}{\second} spent in \code{main()}. For each
+call, \code{EvalResponseForPoint} is executed for all 1681 grid points, and
+inside it the small functions \code{GetDelay}, \code{GetPhi}, \code{GetM1} and
+\code{GetM2} are called for each of the 120 microphone pairs -- more than
+36~million times each. Most of the time is spent in the Python code of
+\code{EvalResponseForPoint} itself (\code{tottime} \SI{39.9}{\second}).
+Because the profiler adds overhead to every function call, the profiled run is
+about three times slower than the normal run (\SI{\approx 1.9}{\second} instead
+of \SI{0.62}{\second} per frame). The profiler is therefore used to locate the
+time-consuming functions, while the time per step is measured without it
+(Table~\ref{tab:looptime}).
 
 \textbf{Existing approaches.} Table~\ref{tab:software} summarises the two
 existing acoustic-camera scripts, both based on Acoular~\cite{sarradj2017}.

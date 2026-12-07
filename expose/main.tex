@@ -131,10 +131,9 @@ The starting point of the thesis consists of two groups of software:
 The task of the thesis is to implement \code{main.py}, which combines the lab
 modules into a working acoustic camera. A first draft shows the core problem:
 it re-creates the audio source for every video frame and waits until five new
-blocks of audio have been recorded before the heatmap can be computed. The
-result reaches only about \SI{2}{fps}; each frame has to wait for
-$5 \times 1024$ samples, i.e.\ about \SI{107}{\milli\second} of audio, which is
-not sufficient. In addition, the program has to
+blocks of audio have been recorded and processed before the heatmap can be
+computed. The result reaches only about \SI{1.6}{fps} (Table~\ref{tab:looptime}),
+which is not sufficient. In addition, the program has to
 stay simple and understandable, so that it can serve as a clear entry point
 for further work in the lab.
 
@@ -189,7 +188,11 @@ For the current draft ($K=5$, $N=1024$, $f_s=\SI{48}{\kilo\hertz}$) the waiting
 time alone is \SI{106.7}{\milli\second}, which limits the frame rate to at most
 \SI{9.4}{fps} even with infinitely fast processing. Capturing audio
 continuously in the background removes this waiting time from the frame loop,
-so that only the processing time $T_P$ remains. The exact, measurable criteria
+so that only the processing time $T_P$ remains. The measurements in
+Section~\ref{sec:sota} show, however, that $T_P$ is currently the dominant
+part: the five blocks of one frame are each processed in about
+\SI{110}{\milli\second}. Continuous capturing therefore has to be combined with
+processing only the newest block per frame. The exact, measurable criteria
 will be agreed with the supervisor (Table~\ref{tab:objectives}).
 
 \begin{table}[H]
@@ -210,6 +213,7 @@ will be agreed with the supervisor (Table~\ref{tab:objectives}).
 
 % =============================================================================
 \section{State of the Art}
+\label{sec:sota}
 % =============================================================================
 \textbf{Current processing loop.} The first draft of \code{main.py} repeats the
 following steps in a \code{while} loop for every displayed frame:
@@ -223,7 +227,8 @@ following steps in a \code{while} loop for every displayed frame:
         video frame and display it.
 \end{enumerate}
 Table~\ref{tab:looptime} shows the time currently needed for each step,
-measured with \code{time.perf\_counter()} and averaged over \ph{100} frames.
+measured with \code{time.perf\_counter()} and averaged over 200 frames after
+three warm-up frames.
 
 \begin{table}[H]
   \centering
@@ -233,15 +238,24 @@ measured with \code{time.perf\_counter()} and averaged over \ph{100} frames.
     \toprule
     \textbf{Step} & \textbf{Time per frame} & \textbf{Share} \\
     \midrule
-    Video capturing          & \ph{xx}\,ms & \ph{xx}\,\% \\
-    Audio capturing          & \ph{xx}\,ms & \ph{xx}\,\% \\
-    Audio signal processing  & \ph{xx}\,ms & \ph{xx}\,\% \\
-    Overlay and display      & \ph{xx}\,ms & \ph{xx}\,\% \\
+    Video capturing          & 7.4\,ms & 1.2\,\% \\
+    Audio capturing          & 51.3\,ms & 8.3\,\% \\
+    Audio signal processing  & 550.8\,ms & 88.7\,\% \\
+    Overlay and display      & 11.5\,ms & 1.8\,\% \\
     \midrule
-    Total ($\approx$\,\ph{x}\,fps) & \ph{xx}\,ms & 100\,\% \\
+    Total ($\approx$\,1.6\,fps) & 621.0\,ms & 100\,\% \\
     \bottomrule
   \end{tabular}
 \end{table}
+
+With a standard deviation of \SI{10.2}{\milli\second} for the total frame
+time, the measurement is very stable. Audio signal processing takes
+\SI{88.7}{\percent} of the frame time, i.e.\ about \SI{110}{\milli\second} per
+block. Audio capturing takes only \SI{51.3}{\milli\second} instead of the
+\SI{106.7}{\milli\second} expected from Eq.~\eqref{eq:fps}, because the audio
+stream keeps recording while a block is being processed: only the first block
+of each frame has to be waited for, together with the time needed to open the
+stream. Video capturing and the overlay are negligible.
 
 \textbf{Profiling.} To find out where a program spends its time, a
 \emph{profiler} is used. It records how often each function is called and how
@@ -349,7 +363,8 @@ The planned procedure is iterative, with a working program after every step:
   \item \textbf{Continuous audio capturing (current focus):} replacing the
         per-frame audio recording with one continuous \code{sounddevice}
         stream, so that no time is lost waiting for audio
-        (Eq.~\eqref{eq:fps}); target: expected result of \SI{\geq 5}{fps}.
+        (Eq.~\eqref{eq:fps}), and processing only the newest block per frame
+        instead of five; target: expected result of \SI{\geq 5}{fps}.
   \item \textbf{Further frame-rate improvement:} profiling of the remaining
         processing chain and further measures, to be defined together with
         the supervisor; target: successful result of \SIrange{20}{30}{fps}.
@@ -429,8 +444,9 @@ final corrections.
 The aim of this thesis is a lightweight Python interface, \code{main.py}, that
 connects the UMA-16 microphone array and a USB camera to the modules provided
 by the lab team and displays the acoustic map as a live heatmap on the video.
-The first draft reaches only about \SI{2}{fps}, partly because it waits for new
-audio blocks in every frame. Two goals are pursued: a higher frame rate (G1),
+The first draft reaches only about \SI{1.6}{fps}; measurements show that
+\SI{88.7}{\percent} of the frame time is spent on audio signal processing of
+five blocks per frame, and a smaller part on waiting for new audio. Two goals are pursued: a higher frame rate (G1),
 with at least \SI{5}{fps} as the expected and \SIrange{20}{30}{fps} as the
 successful result, and simple, clear and understandable code (G2). The first
 step is continuous audio capturing in the background; further improvements are

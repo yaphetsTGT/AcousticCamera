@@ -1,6 +1,7 @@
 import numpy as np
 import Geometry
 import Constants
+import DetectorInterface
 
 UsePHATWeighting = False
 
@@ -67,7 +68,7 @@ def EvalResponseForPoint(ColumnIndex, RowIndex, CrossCorrelationValues, Sampling
         SampleDifference = int(DelayDifference * SamplingRate)
         if SampleDifference < 0:
             SampleDifference += phi.shape[0]
-        Response += phi[SampleDifference]
+        Response += np.abs(phi[SampleDifference])
     return Response
 
 def EvalSteeringResponsePower(RecordedSignals, SamplingRate):
@@ -77,7 +78,13 @@ def EvalSteeringResponsePower(RecordedSignals, SamplingRate):
         for RowIndex in range(SRP.shape[0]):            
             Response = EvalResponseForPoint(ColumnIndex, RowIndex, CrossCorrelationValues, SamplingRate)
             SRP[RowIndex, ColumnIndex] = Response
+    SRP = SRP / np.sum(SRP)  # Normalize the SRP values to sum to 1 which corresponds to a probability distribution over the grid
     return SRP
+
+class CSRP(DetectorInterface.CDetectorInterface):
+
+    def ProcessNewBlock(self, AudioBlock):
+        return EvalSteeringResponsePower(AudioBlock, self._SamplingRate)
 
 if __name__ == '__main__':
     # Example usage of the SRP class

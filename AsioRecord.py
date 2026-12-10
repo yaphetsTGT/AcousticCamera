@@ -1,11 +1,13 @@
 import sounddevice as sd
 import numpy as np
 import WaveInterface
+import AutomaticGainControl
 
-DurationOfRecording = 5
-SamplingRate = 16000
-NumberOfChannels = 2
+DurationOfRecording = 120
+SamplingRate = 48000
+NumberOfChannels = 16
 WaveFileInterface = WaveInterface.CWaveFileInterface("output.wav", SamplingRate, NumberOfChannels)
+AAutomaticGainControl = AutomaticGainControl.AutomaticGainControl(alpha=0.99)
 
 def ListAllMicrofoneInterfaces():
     """
@@ -15,11 +17,11 @@ def ListAllMicrofoneInterfaces():
     devices = sd.query_devices()
     for idx, device in enumerate(devices):
         if device['max_input_channels'] > 0:
-            #print(f"Microphone Interface {idx}: {device['name']} - Input Channels: {device['max_input_channels']}")
+            print(f"Microphone Interface {idx}: {device['name']} - Input Channels: {device['max_input_channels']}")
             result.append(device)
     return result
 
-def SelectScarlettMicrophoneInterface(DeviceList):
+def SelectMicrophoneInterface(DeviceList, SearchPattern="UMA16"):
     """
     Selects the Scarlett microphone interface from the provided device list.
     
@@ -30,10 +32,10 @@ def SelectScarlettMicrophoneInterface(DeviceList):
     - The selected Scarlett microphone interface, or None if not found.
     """
     for device in DeviceList:
-        if "Scarlett" in device['name']:
-            print(f"Selected Scarlett Microphone Interface: {device['name']}")
+        if SearchPattern in device['name']:
+            print(f"Selected Microphone Interface: {device['name']}")
             return device
-    print("Scarlett Microphone Interface not found.")
+    print("Microphone Interface not found.")
     return None
 
 def callback(indata, frames, time, status):
@@ -60,13 +62,16 @@ def ConvertIndataToNumpyArray(indata):
     Returns:
     - A NumPy array containing the audio data.
     """
-    y = np.array(indata)
+    x = np.array(indata)
     ### dithering
-    Bits = 16
-    NoiseFactor = 1 / float(2 ** (Bits - 1) + 1.0)
-    y += (np.random.rand(y.shape[0], y.shape[1]) - 0.5) * NoiseFactor  # Add a small random noise to avoid zero values
+    #Bits = 16
+    #NoiseFactor = 1 / float(2 ** (Bits - 1) + 1.0)
+    #y += (np.random.rand(y.shape[0], y.shape[1]) - 0.5) * NoiseFactor  # Add a small random noise to avoid zero values
     ### do anything
-    print(10*np.log10(np.mean(y**2, axis = 0)))  # Print the power of the audio signal in dB
+    #print(y.shape)
+    #print(10*np.log10(np.mean(y**2, axis = 0)))  # Print the power of the audio signal in dB
+
+    y = AAutomaticGainControl.process(x)  # Apply automatic gain control
     WaveFileInterface.append_data(y)  # Append the audio data to the wave file interface
     return y
 
@@ -85,19 +90,20 @@ def OpenDeviceAndRecordAudioWithCallback(device, callback, duration=5, samplerat
     try:
         with sd.InputStream(device=device, callback=callback, channels=channels, samplerate=samplerate, blocksize=blocksize):
             print(f"Recording for {duration} seconds...")
-            sd.sleep(int(duration * 1000))  # Convert duration to milliseconds
+            while WaveFileInterface.GetRecordedDurationInSeconds() < duration:
+                sd.sleep(1000)  # Sleep for a short duration to allow the callback to process audio data
+                print(WaveFileInterface.GetRecordedDurationInSeconds())
             WaveFileInterface.save_to_file()  # Save the recorded audio to a wave file
             print("Recording finished.")
     except Exception as e:
         print(f"An error occurred while recording audio: {e}")
 
-MaximumMicrofoneDistance = 0.1
-
-Overlap = 0.9
-SpeedOfSound = 343
+#MaximumMicrofoneDistance = 0.1
+#Overlap = 0.9
+#SpeedOfSound = 343
 #BlockSize = int(MaximumMicrofoneDistance / SpeedOfSound * SamplingRate * (1 - Overlap))
-BlockSize = 4096
+BlockSize = 1024
 
 ListAllMicrofoneInterfaces = ListAllMicrofoneInterfaces()
-ScarlettMicrophoneInterface = SelectScarlettMicrophoneInterface(ListAllMicrofoneInterfaces)
-OpenDeviceAndRecordAudioWithCallback(device = ScarlettMicrophoneInterface["index"], callback = callback, duration=DurationOfRecording, samplerate=SamplingRate, channels=NumberOfChannels, blocksize=BlockSize)
+MicrophoneInterface = SelectMicrophoneInterface(ListAllMicrofoneInterfaces)
+OpenDeviceAndRecordAudioWithCallback(device = MicrophoneInterface["index"], callback = callback, duration=DurationOfRecording, samplerate=SamplingRate, channels=NumberOfChannels, blocksize=BlockSize)

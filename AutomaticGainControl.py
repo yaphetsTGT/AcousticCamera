@@ -7,10 +7,11 @@ import numpy as np
 # define smallest positive floating point number to avoid division by zero
 EPSILON = np.finfo(float).eps
 DynamicRangeIndB = 60
+TARGETSTD = 0.01
 
 class AutomaticGainControl(object):
 
-    def __init__(self, alpha=0.99):
+    def __init__(self, alpha=0.999):
         self.__counter = 0
         self.__mean = 0
         self.__std = 1
@@ -38,7 +39,7 @@ class AutomaticGainControl(object):
         normalized_block = (block - np.outer(np.ones(block.shape[0]), self.__mean)) / np.outer(np.ones(block.shape[0]), self.__std + EPSILON)
         # Add small noise to avoid exact zeros
         normalized_block += np.random.randn(*block.shape) * self.__STDNoiseFloor  
-        return normalized_block
+        return normalized_block * TARGETSTD
 
     def GetMean(self):
         return self.__mean
@@ -49,17 +50,17 @@ class AutomaticGainControl(object):
 # calling the script stand alone:
 if __name__ == '__main__':
     # test the AGC class
-    TargetMean = 2.0
-    TargetSTD = 3.0
+    SourceMean = 2.0
+    SourceSTD = 3.0
     NUM_CHANNELS = 16
     BlockSize = 1024
     agc = AutomaticGainControl(alpha=0.99)
     # generate a random block of size 1024 * 16
     for n in range(5):
-        block = np.random.randn(BlockSize, NUM_CHANNELS) * TargetSTD + TargetMean
+        block = np.random.randn(BlockSize, NUM_CHANNELS) * SourceSTD + SourceMean
         normalized_block = agc.process(block)
         assert np.allclose(np.mean(normalized_block, axis=0), 0.0, atol=1e-1), "Mean is not close to zero"
-        assert np.allclose(np.std(normalized_block, axis=0), 1.0, atol=1e-1), "Std is not close to one"
+        assert np.allclose(np.std(normalized_block, axis=0) / TARGETSTD, 1.0, atol=1e-1), "Std is not close to target output value"
 
-    assert np.allclose(agc.GetMean(), TargetMean, atol=1e-1), "AGC mean is not close to target mean"
-    assert np.allclose(agc.GetSTD(), TargetSTD, atol=1e-1), "AGC std is not close to target std"
+    assert np.allclose(agc.GetMean(), SourceMean, atol=1e-1), "AGC mean is not close to target mean"
+    assert np.allclose(agc.GetSTD(), SourceSTD, atol=1e-1), "AGC std is not close to target std"

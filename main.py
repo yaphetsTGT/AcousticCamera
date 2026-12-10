@@ -6,9 +6,10 @@ import numpy as np
 import cv2
 import sounddevice as sd
 import time
-import AutomaticGainControl
 import SRP
 import Constants
+import AutomaticGainControl
+import ParticleFiltering
 
 # Hacky
 from pylab import imshow, show
@@ -21,7 +22,7 @@ ac.config.global_caching = 'none'
 # -----------------------------------------------------------------------------
 UMA16_DEVICE_INDEX = None  # Line (MCHStreamer Multi-channels), Windows WASAPI
 NUM_CHANNELS = 16
-CAMERA_INDEX = 0
+CAMERA_INDEX = 1
 
 # -----------------------------------------------------------------------------
 # ACOUSTIC GRID & PROCESSING SETTINGS
@@ -108,7 +109,9 @@ def main():
     print("Press 'q' to quit\n")
 
     AAGC = AutomaticGainControl.AutomaticGainControl(alpha=0.99)  # Initialize AGC
-      
+    ADetector = ParticleFiltering.CParticleFilterDetector(num_particles=100)  # Initialize the particle filter
+    #ADetector = SRP.CSRP(SamplingRate=Constants.SAMPLE_RATE)  # Initialize the SRP detector
+    
     frame_count = 0
     prev_time = time.perf_counter()
     fps = 0.0
@@ -126,7 +129,7 @@ def main():
                 device=UMA16_DEVICE_INDEX, 
                 num_channels=NUM_CHANNELS,
                 sample_freq=Constants.SAMPLE_RATE,
-                num_samples=BLOCK_SIZE * 5  # Capture N blocks per frame
+                num_samples=BLOCK_SIZE * 2  # Capture N blocks per frame
             )
 
             output = 0.0
@@ -134,10 +137,11 @@ def main():
                 # non-overlapping blocks of audio data
                 #print(block.shape) # 1024 * 16
                 #print('minimum = ', np.min(np.abs(block)), 'maximum = ', np.max(np.abs(block)), 'mean = ', np.mean(block), 'std = ', np.std(block))
-                tmp = AAGC.process(block)  # Apply AGC to the block
-                assert tmp.shape[0] == BLOCK_SIZE and tmp.shape[1] == NUM_CHANNELS, "AGC output shape mismatch"
-                tmp = SRP.EvalSteeringResponsePower(tmp, SamplingRate=Constants.SAMPLE_RATE)  # Apply SRP processing to the AGC output
-                #assert np.amin(tmp) >= 0, "SRP output contains negative values"
+                
+                block = AAGC.process(block)
+                tmp = ADetector.ProcessNewBlock(block)
+                assert np.amin(tmp) >= 0, "SRP output contains negative values"
+                assert np.isclose(np.sum(tmp), 1.0, atol=1e-6), "SRP output is not normalized to sum to 1"
                 output += tmp
 
             heatmap = 10*np.log10(output + 1e-12)  # Convert to dB scale, avoid log(0)
